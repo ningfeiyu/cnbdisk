@@ -1,3 +1,8 @@
+import { getExt, getTypeFromExt, safeDecode, stripPrefix, encodePath } from '../_media.js'
+
+const PAGE_SIZE = 100
+const MAX_PAGES = 20 // 最多 2000 个文件；免费版单次请求最多 50 个子请求，这里远低于上限
+
 export async function onRequestGet(context) {
   try {
     const env = context.env
@@ -5,41 +10,40 @@ export async function onRequestGet(context) {
     const token = env.TOKEN_IMG || ''
     const origin = new URL(context.request.url).origin
 
-    const listUrl = 'https://api.cnb.cool/' + slugImg + '/-/list-assets?page=1&page_size=100'
-    const resp = await fetch(listUrl, {
-      method: 'GET',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        Accept: 'application/json',
-      },
-    })
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '')
-      throw new Error('list assets failed: ' + resp.status + ' ' + errText)
+    const all = []
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const resp = await fetch('https://api.cnb.cool/' + slugImg + '/-/list-assets?page=' + page + '&page_size=' + PAGE_SIZE, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      })
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '')
+        throw new Error('list assets failed: ' + resp.status + ' ' + errText)
+      }
+      const batch = await resp.json()
+      if (!Array.isArray(batch) || batch.length === 0) break
+      all.push(...batch)
+      if (batch.length < PAGE_SIZE) break
     }
 
-    const assets = await resp.json()
-    const records = (Array.isArray(assets) ? assets : [])
-      .filter((a) => a && a.record_type === 'slug_img' || (a && a.record_type === 'slug_file'))
-      .filter((a) => a && a.path)
+    const records = all
+      .filter((a) => a && (a.record_type === 'slug_img' || a.record_type === 'slug_file') && a.path)
       .map((a) => {
         const path = a.path
         const isImg = path.includes('/-/imgs/')
         const mediaPath = isImg ? path.split('/-/imgs/')[1] : path.split('/-/files/')[1] || ''
-        const fileName = decodeURIComponent(mediaPath.split('/').pop() || '')
-        const ext = fileName.toLowerCase().split('.').pop() || ''
-        const type = getTypeFromExt(ext)
+        const fileName = stripPrefix(safeDecode(mediaPath.split('/').pop() || ''))
         return {
           id: path,
           key: path,
-          url: origin + '/img-api/' + mediaPath,
+          url: origin + '/img-api/' + encodePath(mediaPath),
           name: fileName,
           size: a.size_in_byte || 0,
-          type,
+          type: getTypeFromExt(getExt(fileName)),
           createdAt: a.created_at || '',
         }
       })
+      .filter((r) => r.name)
 
     records.sort((x, y) => (x.createdAt > y.createdAt ? -1 : x.createdAt < y.createdAt ? 1 : 0))
 
@@ -48,16 +52,6 @@ export async function onRequestGet(context) {
     const message = e && e.message ? e.message : 'unknown error'
     return json({ code: 500, msg: 'list files failed', data: { message } }, 500)
   }
-}
-
-function getTypeFromExt(ext) {
-  const map = {
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
-    avif: 'image/avif', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon',
-    mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/x-m4v', '3gp': 'video/3gpp',
-    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
-  }
-  return map[ext] || 'application/octet-stream'
 }
 
 function json(data, status = 200) {

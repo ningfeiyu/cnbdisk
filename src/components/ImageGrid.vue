@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ImageRecord } from '@/composables/useImages'
-import { isVideo, isAudio } from '@/composables/useImages'
+import { isVideo, isAudio, isImage } from '@/composables/useImages'
+import FileIcon from '@/components/FileIcon.vue'
+import { formatFileSize } from '@/lib/utils'
 
 interface Props {
   images: ImageRecord[]
@@ -33,7 +35,7 @@ const emit = defineEmits<{
       >
         <div class="aspect-square overflow-hidden relative">
           <img
-            v-if="!isVideo(image) && !isAudio(image)"
+            v-if="isImage(image)"
             :src="image.url"
             :alt="image.name"
             class="w-full h-full object-cover transition-transform group-hover:scale-110 duration-500"
@@ -52,7 +54,7 @@ const emit = defineEmits<{
               </div>
             </div>
           </div>
-          <div v-else class="w-full h-full bg-surface-elevated flex items-center justify-center">
+          <div v-else-if="isAudio(image)" class="w-full h-full bg-surface-elevated flex items-center justify-center">
             <svg class="w-12 h-12 gradient-text" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 6l12-3" />
             </svg>
@@ -64,11 +66,15 @@ const emit = defineEmits<{
               </div>
             </div>
           </div>
+          <div v-else class="w-full h-full bg-surface-elevated flex items-center justify-center">
+            <FileIcon :name="image.name" :type="image.type" />
+          </div>
         </div>
         <div class="p-3">
           <p class="text-sm text-text-secondary truncate font-medium" :title="image.name">
             {{ image.name }}
           </p>
+          <p class="text-xs text-text-secondary/70 mt-0.5">{{ formatFileSize(image.size) }}</p>
         </div>
       </div>
     </template>

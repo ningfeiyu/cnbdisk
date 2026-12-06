@@ -1,3 +1,5 @@
+import { encodePath } from '../_media.js'
+
 export async function onRequestDelete(context) {
   try {
     const env = context.env
@@ -18,7 +20,7 @@ export async function onRequestDelete(context) {
     }
 
     const delType = isImg ? 'imgs' : 'files'
-    const delUrl = 'https://api.cnb.cool/' + slugImg + '/-/' + delType + '/' + mediaPath
+    const delUrl = 'https://api.cnb.cool/' + slugImg + '/-/' + delType + '/' + encodePath(mediaPath)
 
     const resp = await fetch(delUrl, {
       method: 'DELETE',

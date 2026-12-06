@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { getKind, type FileKind } from '@/lib/fileKind'
 
 export interface ImageRecord {
   id: string
@@ -10,19 +11,20 @@ export interface ImageRecord {
   createdAt: string
 }
 
-const VIDEO_EXTS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp']
-const AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'flac']
+export function kindOf(file: ImageRecord): FileKind {
+  return getKind(file.name, file.type)
+}
 
 export function isVideo(file: ImageRecord): boolean {
-  if (file.type.startsWith('video/')) return true
-  const ext = file.name.toLowerCase().split('.').pop() || ''
-  return VIDEO_EXTS.includes(ext)
+  return kindOf(file) === 'video'
 }
 
 export function isAudio(file: ImageRecord): boolean {
-  if (file.type.startsWith('audio/')) return true
-  const ext = file.name.toLowerCase().split('.').pop() || ''
-  return AUDIO_EXTS.includes(ext)
+  return kindOf(file) === 'audio'
+}
+
+export function isImage(file: ImageRecord): boolean {
+  return kindOf(file) === 'image'
 }
 
 const API_BASE = '/api'

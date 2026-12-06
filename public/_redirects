@@ -1,6 +1,3 @@
-# SPA 回退：history 模式路由（/album 等）直接打开或刷新时回 index.html，
-# 由前端 vue-router 接管。必须放最后一条，前两条是直通规则，
-# 防止这条 catch-all 把 /api/* 和 /img-api/* 也重写到 index.html。
-/api/* /api/:splat 200
-/img-api/* /img-api/:splat 200
+/api/*
+/img-api/*
 /* /index.html 200

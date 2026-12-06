@@ -56,7 +56,7 @@ function getUploadProgress() {
         </div>
         <h1 class="text-4xl sm:text-5xl font-bold gradient-text tracking-tight">CNB 小网盘</h1>
         <p class="text-text-secondary mt-4 text-base leading-relaxed">
-          上传图片、视频或音频，获取永久直链，随处分享
+          上传任意文件，获取永久直链，随处分享
         </p>
       </div>
 
@@ -196,7 +196,7 @@ function getUploadProgress() {
             </div>
             <div>
               <p class="font-mono text-xs text-accent mb-1">GET /img-api/&lt;mediaPath&gt;</p>
-              <p class="text-xs text-text-secondary">访问图片/视频直链（CDN 加速，支持 Range 播放）</p>
+              <p class="text-xs text-text-secondary">访问文件直链（图片/音视频在线播放；其他类型自动下载；加 ?download=1 强制下载）</p>
             </div>
           </div>
         </div>

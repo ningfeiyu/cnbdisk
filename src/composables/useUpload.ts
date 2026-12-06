@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { useImages } from './useImages'
+import { getExt, getKind, encodePath, MAX_UPLOAD_BYTES } from '@/lib/fileKind'
 
 export interface UploadResult {
   url: string
@@ -24,9 +25,6 @@ export interface CompressResult {
 }
 
 const API_BASE = '/api'
-
-const VIDEO_EXTS = ['mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp', 'avi']
-const AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'flac']
 
 function isImageFile(file: File): boolean {
   return file.type.startsWith('image/') && !file.type.startsWith('image/gif')
@@ -196,6 +194,10 @@ export function useUpload() {
         }
       }
 
+      if (uploadFile.size > MAX_UPLOAD_BYTES) {
+        throw new Error('文件超过 100MB，超出 Cloudflare 单次请求上限，无法通过本站上传')
+      }
+
       progress.value = 5
 
       const sign = await signUpload(uploadFile.name, uploadFile.size)
@@ -210,18 +212,16 @@ export function useUpload() {
 
       const baseUrl = window.location.origin
       const mediaPath = extractMediaPath(sign.assets.path)
-      const mainUrl = baseUrl + '/img-api/' + mediaPath
+      const mainUrl = baseUrl + '/img-api/' + encodePath(mediaPath)
 
-      const ext = file.name.toLowerCase().split('.').pop() || 'mp4'
+      const kind = getKind(file.name, uploadFile.type)
+      const ext = getExt(file.name)
       const record = {
         url: mainUrl,
         name: file.name,
         size: uploadFile.size,
-        type: AUDIO_EXTS.includes(ext)
-          ? 'audio/' + ext
-          : VIDEO_EXTS.includes(ext)
-            ? 'video/' + ext
-            : (uploadFile.type || 'image/jpeg'),
+        type: uploadFile.type
+          || (kind === 'audio' ? 'audio/' + ext : kind === 'video' ? 'video/' + ext : 'application/octet-stream'),
         key: sign.assets.path,
         originalSize,
         compressed,

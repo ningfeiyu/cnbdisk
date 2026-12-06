@@ -2,7 +2,9 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { copyToClipboard, formatFileSize, formatDate } from '@/lib/utils'
 import type { ImageRecord } from '@/composables/useImages'
-import { isVideo, isAudio } from '@/composables/useImages'
+import { isVideo, isAudio, isImage, kindOf } from '@/composables/useImages'
+import { canOpenInline, downloadUrl } from '@/lib/fileKind'
+import FileIcon from '@/components/FileIcon.vue'
 
 interface Props {
   image: ImageRecord
@@ -30,16 +32,20 @@ function handleCopy(type: string) {
       content = `<audio src="${url}" controls></audio>`
     } else if (isVideo(props.image)) {
       content = `<video src="${url}" controls></video>`
-    } else {
+    } else if (isImage(props.image)) {
       content = `![${props.image.name}](${url})`
+    } else {
+      content = `[${props.image.name}](${url})`
     }
   } else if (type === 'html') {
     if (isAudio(props.image)) {
       content = `<audio src="${url}" controls></audio>`
     } else if (isVideo(props.image)) {
       content = `<video src="${url}" controls></video>`
-    } else {
+    } else if (isImage(props.image)) {
       content = `<img src="${url}" alt="${props.image.name}" />`
+    } else {
+      content = `<a href="${url}">${props.image.name}</a>`
     }
   }
   
@@ -140,11 +146,15 @@ onUnmounted(() => {
           </div>
         </div>
         <img
-          v-else
+          v-else-if="isImage(image)"
           :src="image.url"
           :alt="image.name"
           class="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl"
         />
+        <div v-else class="flex flex-col items-center gap-6 py-16 px-12 rounded-3xl bg-white/5">
+          <FileIcon :name="image.name" :type="image.type" large />
+          <p class="text-white/60 text-sm">此类型文件不支持直接预览，可下载{{ canOpenInline(kindOf(image)) ? '或在新窗口打开' : '' }}</p>
+        </div>
       </div>
 
       <div class="absolute bottom-0 left-0 right-0 p-8 bg-gradient-to-t from-black/90 via-black/60 to-transparent">
@@ -188,6 +198,23 @@ onUnmounted(() => {
             >
               {{ copiedType === 'html' ? '✓ 已复制' : 'HTML' }}
             </button>
+
+            <a
+              :href="downloadUrl(image.url)"
+              :download="image.name"
+              class="px-5 py-3 rounded-xl text-sm font-semibold bg-white/10 text-white hover:bg-white/20 transition-all duration-300 hover:scale-105"
+            >
+              下载
+            </a>
+            <a
+              v-if="canOpenInline(kindOf(image))"
+              :href="image.url"
+              target="_blank"
+              rel="noopener"
+              class="px-5 py-3 rounded-xl text-sm font-semibold bg-white/10 text-white hover:bg-white/20 transition-all duration-300 hover:scale-105"
+            >
+              新窗口打开
+            </a>
 
             <button
               @click="emit('delete', image.id)"

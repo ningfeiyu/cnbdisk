@@ -54,7 +54,7 @@ const isAlbum = () => route.path === '/album'
                 : 'text-text-secondary hover:text-text-primary'
             ]"
           >
-            相册
+            文件
           </button>
         </nav>
 

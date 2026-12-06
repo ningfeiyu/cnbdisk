@@ -8,10 +8,6 @@ const emit = defineEmits<{
 const isDragging = ref(false)
 const inputRef = ref<HTMLInputElement>()
 
-function isMediaFile(file: File): boolean {
-  return file.type.startsWith('image/') || file.type.startsWith('video/') || file.type.startsWith('audio/')
-}
-
 function handleDragOver(e: DragEvent) {
   e.preventDefault()
   isDragging.value = true
@@ -27,7 +23,7 @@ function handleDrop(e: DragEvent) {
 
   const files = e.dataTransfer?.files
   if (files && files.length > 0) {
-    const fileArray = Array.from(files).filter(isMediaFile)
+    const fileArray = Array.from(files)
     if (fileArray.length > 0) {
       emit('files', fileArray)
     }
@@ -42,7 +38,7 @@ function handleInputChange(e: Event) {
   const target = e.target as HTMLInputElement
   const files = target.files
   if (files && files.length > 0) {
-    const fileArray = Array.from(files).filter(isMediaFile)
+    const fileArray = Array.from(files)
     if (fileArray.length > 0) {
       emit('files', fileArray)
     }
@@ -65,7 +61,6 @@ function handleInputChange(e: Event) {
     <input
         ref="inputRef"
         type="file"
-        accept="image/*,video/*,audio/*"
         multiple
         class="hidden"
         @change="handleInputChange"
@@ -98,13 +93,13 @@ function handleInputChange(e: Event) {
 
       <div>
           <p class="text-text-primary font-semibold text-lg">
-            {{ isDragging ? '✨ 松开以上传' : '拖拽图片、视频或音频到此处' }}
+            {{ isDragging ? '✨ 松开以上传' : '拖拽任意文件到此处' }}
           </p>
           <p class="text-text-secondary text-sm mt-2">或点击选择文件（支持多选）</p>
         </div>
 
       <p class="text-text-secondary text-sm font-medium">
-        支持 jpg, png, gif, webp, mp4, mov, mp3 · 单文件大小不限（受 CNB 对象存储限制）
+        支持任意格式文件 · 单文件最大 100MB（受 Cloudflare 请求体限制）
       </p>
     </div>
   </div>

@@ -1,3 +1,5 @@
+import { getBucket, getExt, sanitizeName } from '../../_media.js'
+
 export async function onRequestGet(context) {
   const url = new URL(context.request.url)
   const fileName = url.searchParams.get('name') || ''
@@ -16,48 +18,50 @@ export async function onRequestGet(context) {
   }
 }
 
-function getUploadType(fileName) {
-  const ext = fileName.toLowerCase().split('.').pop() || ''
-  const mediaExts = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp', 'mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']
-  return mediaExts.includes(ext) ? 'files' : 'imgs'
+function randomId() {
+  return (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 14)
 }
 
-function sanitizeFileName(fileName) {
-  const ext = fileName.split('.').pop() || ''
-  const randomName = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
-  return ext ? randomName + '.' + ext : randomName
-}
-
-async function signUpload(env, { fileName, fileSize }) {
-  const type = getUploadType(fileName)
-  const safeFileName = sanitizeFileName(fileName)
-  const slugImg = env.SLUG_IMG || 'wujinpai/cnbimg'
-  const metaUrl = 'https://api.cnb.cool/' + slugImg + '/-/upload/' + type
-
+async function requestSign(env, type, name, size) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 60000)
-
   try {
-    const resp = await fetch(metaUrl, {
+    return await fetch('https://api.cnb.cool/' + (env.SLUG_IMG || 'wujinpai/cnbimg') + '/-/upload/' + type, {
       method: 'POST',
       signal: controller.signal,
       headers: {
         Authorization: 'Bearer ' + (env.TOKEN_IMG || ''),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ name: safeFileName, size: fileSize }),
+      body: JSON.stringify({ name, size }),
     })
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '')
-      throw new Error('get upload signature failed: ' + resp.status + ' ' + resp.statusText + ' ' + errText)
-    }
-
-    const result = await resp.json()
-    return Object.assign({}, result, { safeFileName })
   } finally {
     clearTimeout(timeoutId)
   }
+}
+
+async function signUpload(env, { fileName, fileSize }) {
+  const type = getBucket(fileName)
+  const ext = getExt(fileName)
+
+  // 1) 优先保留原文件名：<随机前缀>~<清洗后的原名>
+  const keepName = randomId() + '~' + sanitizeName(fileName)
+  let safeFileName = keepName
+  let resp = await requestSign(env, type, safeFileName, fileSize)
+
+  // 2) 若 CNB 拒绝该文件名，回退为纯 ASCII 随机名（展示名会丢失）
+  if (!resp.ok && resp.status >= 400 && resp.status < 500) {
+    safeFileName = ext ? randomId() + '.' + ext.replace(/[^a-z0-9]/g, '').slice(0, 10) : randomId()
+    resp = await requestSign(env, type, safeFileName, fileSize)
+  }
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '')
+    throw new Error('get upload signature failed: ' + resp.status + ' ' + resp.statusText + ' ' + errText)
+  }
+
+  const result = await resp.json()
+  return Object.assign({}, result, { safeFileName, bucket: type })
 }
 
 function json(data, status = 200) {

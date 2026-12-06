@@ -1,5 +1,7 @@
 ﻿<script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+import { getKind, downloadUrl } from '@/lib/fileKind'
+import FileIcon from '@/components/FileIcon.vue'
 import { formatFileSize, copyToClipboard } from '@/lib/utils'
 
 interface Props {
@@ -14,20 +16,10 @@ interface Props {
 const props = defineProps<Props>()
 const copiedType = ref<string | null>(null)
 
-const videoExts = ['mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp']
-const audioExts = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']
-
-function isVideoFile(): boolean {
-  if (props.type.startsWith('video/')) return true
-  const ext = props.name.toLowerCase().split('.').pop() || ''
-  return videoExts.includes(ext)
-}
-
-function isAudioFile(): boolean {
-  if (props.type.startsWith('audio/')) return true
-  const ext = props.name.toLowerCase().split('.').pop() || ''
-  return audioExts.includes(ext)
-}
+const kind = computed(() => getKind(props.name, props.type))
+const isVideoFile = () => kind.value === 'video'
+const isAudioFile = () => kind.value === 'audio'
+const isImageFile = () => kind.value === 'image'
 
 async function handleCopy(type: string) {
   const url = props.url
@@ -37,16 +29,20 @@ async function handleCopy(type: string) {
       content = `<audio src="${url}" controls></audio>`
     } else if (isVideoFile()) {
       content = `<video src="${url}" controls></video>`
-    } else {
+    } else if (isImageFile()) {
       content = `![${props.name}](${url})`
+    } else {
+      content = `[${props.name}](${url})`
     }
   } else if (type === 'html') {
     if (isAudioFile()) {
       content = `<audio src="${url}" controls></audio>`
     } else if (isVideoFile()) {
       content = `<video src="${url}" controls></video>`
-    } else {
+    } else if (isImageFile()) {
       content = `<img src="${url}" alt="${props.name}" />`
+    } else {
+      content = `<a href="${url}">${props.name}</a>`
     }
   }
   
@@ -60,7 +56,7 @@ async function handleCopy(type: string) {
   <div class="glass-card rounded-2xl overflow-hidden shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-[1.01]">
     <div class="aspect-video bg-surface-elevated flex items-center justify-center">
       <img
-        v-if="!isVideoFile() && !isAudioFile()"
+        v-if="isImageFile()"
         :src="url"
         :alt="name"
         class="max-w-full max-h-full object-contain"
@@ -74,12 +70,13 @@ async function handleCopy(type: string) {
         class="max-w-full max-h-full object-contain"
       />
       <audio
-        v-else
+        v-else-if="isAudioFile()"
         :src="url"
         controls
         preload="metadata"
         class="w-5/6"
       />
+      <FileIcon v-else :name="name" :type="type" />
     </div>
 
     <div class="p-4">
@@ -132,6 +129,13 @@ async function handleCopy(type: string) {
         >
           {{ copiedType === 'html' ? '✓ 已复制' : 'HTML' }}
         </button>
+        <a
+          :href="downloadUrl(url)"
+          :download="name"
+          class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold text-center gradient-btn text-white"
+        >
+          下载
+        </a>
       </div>
     </div>
   </div>

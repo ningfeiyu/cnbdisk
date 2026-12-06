@@ -1,84 +1,78 @@
-function getMediaType(fileName: string): string {
-  const ext = fileName.toLowerCase().split('.').pop() || ''
-  const mediaExts = ['mp4', 'mov', 'mkv', 'webm', 'm4v', '3gp', 'mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']
-  return mediaExts.includes(ext) ? 'files' : 'imgs'
-}
+import { getBucket, getExt, safeDecode, MIME, INLINE_DOC } from '../_media.js'
 
-function getContentType(fileName: string): string | null {
-  const ext = fileName.toLowerCase().split('.').pop() || ''
-  const map: Record<string, string> = {
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
-    avif: 'image/avif', svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon',
-    mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/x-m4v', '3gp': 'video/3gpp',
-    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
-  }
-  return map[ext] || null
+const SKIP_HEADERS = ['content-encoding', 'transfer-encoding', 'connection', 'keep-alive', 'content-disposition', 'content-security-policy', 'set-cookie']
+
+function jsonErr(status: number, msg: string) {
+  return new Response(JSON.stringify({ error: msg }), {
+    status,
+    headers: { 'content-type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+  })
 }
 
 export async function onRequest(context: any) {
-  const urlPath = context.params.path
-  if (!urlPath) {
-    return new Response(JSON.stringify({ error: 'No path provided' }), {
-      status: 400,
-      headers: {
-        'content-type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-      },
-    })
-  }
+  const { request, env } = context
 
-  const pathStr = Array.isArray(urlPath) ? urlPath.join('/') : urlPath
-  const mediaType = getMediaType(pathStr)
-  const targetUrl = 'https://cnb.cool/' + context.env.SLUG_IMG + '/-/' + mediaType + '/' + pathStr
+  // 用原始（未解码）路径转发给 CNB，避免二次编码问题；解码后的名字仅用于判断类型/下载名
+  const url = new URL(request.url)
+  const rawPath = url.pathname.slice('/img-api/'.length)
+  if (!rawPath) return jsonErr(400, 'No path provided')
+  const decodedPath = safeDecode(rawPath)
+  const ext = getExt(decodedPath)
 
   const reqHeaders: Record<string, string> = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
     Referer: 'https://cnb.cool/',
     Origin: 'https://cnb.cool',
-    Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+    Accept: '*/*',
   }
+  const range = request.headers.get('range')
+  if (range) reqHeaders['Range'] = range
 
-  const range = context.request.headers.get('range')
-  if (range) {
-    reqHeaders['Range'] = range
-  }
+  const first = getBucket(decodedPath)
+  const second = first === 'imgs' ? 'files' : 'imgs'
 
   try {
-    const resp = await fetch(targetUrl, {
-      method: 'GET',
-      headers: reqHeaders,
-    })
+    // 先按后缀猜桶，404 再试另一个桶（兼容旧数据）
+    let resp = await fetch(`https://cnb.cool/${env.SLUG_IMG}/-/${first}/${rawPath}`, { method: 'GET', headers: reqHeaders })
+    if (resp.status === 404) {
+      resp.body?.cancel()
+      resp = await fetch(`https://cnb.cool/${env.SLUG_IMG}/-/${second}/${rawPath}`, { method: 'GET', headers: reqHeaders })
+    }
 
     const headers = new Headers()
-    for (const [key, value] of resp.headers.entries()) {
-      if (['content-encoding', 'transfer-encoding', 'connection', 'keep-alive'].indexOf(key.toLowerCase()) === -1) {
-        headers.set(key, value)
-      }
+    for (const [k, v] of resp.headers.entries()) {
+      if (!SKIP_HEADERS.includes(k.toLowerCase())) headers.set(k, v)
     }
     headers.set('Access-Control-Allow-Origin', '*')
-    headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS, DELETE')
+    headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
     headers.set('Access-Control-Allow-Headers', 'Range, Content-Type')
+    headers.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges')
     headers.set('Cache-Control', 'public, max-age=31536000')
+    headers.set('X-Content-Type-Options', 'nosniff')
 
-    const overrideType = getContentType(pathStr)
-    if (overrideType) {
-      headers.set('Content-Type', overrideType)
-    } else if (!headers.has('Content-Type') || headers.get('Content-Type') === 'application/octet-stream') {
+    // 内容类型与展示策略
+    const fileName = (decodedPath.split('/').pop() || 'file').replace(/^[a-z0-9]{8,16}~/, '')
+    const asciiName = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+    const disp = (kind: 'inline' | 'attachment') =>
+      `${kind}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+
+    if (MIME[ext]) {
+      // 图片 / 音视频：内联展示
+      headers.set('Content-Type', MIME[ext])
+      if (ext === 'svg') headers.set('Content-Security-Policy', 'sandbox; default-src \'none\'; style-src \'unsafe-inline\'')
+      if (url.searchParams.get('download') === '1') headers.set('Content-Disposition', disp('attachment'))
+    } else if (INLINE_DOC[ext] && url.searchParams.get('download') !== '1') {
+      // pdf / 纯文本：可在浏览器内预览
+      headers.set('Content-Type', INLINE_DOC[ext])
+      headers.set('Content-Disposition', disp('inline'))
+    } else {
+      // 其他任意文件：强制下载，防止 html/js 等在本站域名下被执行
       headers.set('Content-Type', 'application/octet-stream')
+      headers.set('Content-Disposition', disp('attachment'))
     }
 
-    return new Response(resp.body, {
-      status: resp.status,
-      statusText: resp.statusText,
-      headers,
-    })
+    return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers })
   } catch (e: any) {
-    return new Response(JSON.stringify({ error: e?.message || String(e) }), {
-      status: 502,
-      headers: {
-        'content-type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
-      },
-    })
+    return jsonErr(502, e?.message || String(e))
   }
 }
