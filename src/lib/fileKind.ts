@@ -3,7 +3,7 @@ export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' 
 const IMAGE = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff', 'jfif', 'apng']
 const VIDEO = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp']
 const AUDIO = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']
-const TEXT = ['txt', 'log', 'md', 'csv', 'json', 'xml', 'yaml', 'yml', 'ini', 'conf', 'srt', 'ass', 'vtt', 'sup']
+const TEXT = ['txt', 'log', 'md', 'csv', 'json', 'xml', 'yaml', 'yml', 'ini', 'conf', 'srt', 'ass', 'vtt', 'sup', 'strm']
 const ARCHIVE = ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'tgz', 'iso', 'dmg']
 const DOC = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'epub', 'mobi']
 

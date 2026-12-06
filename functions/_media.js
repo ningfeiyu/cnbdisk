@@ -55,7 +55,7 @@ export const INLINE_DOC = {
   csv: 'text/plain; charset=utf-8', json: 'text/plain; charset=utf-8', xml: 'text/plain; charset=utf-8',
   yaml: 'text/plain; charset=utf-8', yml: 'text/plain; charset=utf-8', ini: 'text/plain; charset=utf-8',
   conf: 'text/plain; charset=utf-8', srt: 'text/plain; charset=utf-8', ass: 'text/plain; charset=utf-8',
-  vtt: 'text/plain; charset=utf-8',
+  vtt: 'text/plain; charset=utf-8', strm: 'text/plain; charset=utf-8',
 }
 
 export function getTypeFromExt(ext) {
